@@ -1,4 +1,3 @@
-import io
 import math
 import os
 import streamlit as st
@@ -99,7 +98,6 @@ def generate_pdf(sections_data, total_people):
     pdf.set_fill_color(255, 255, 255)
     pdf.set_text_color(0, 0, 0)
 
-    # Ищем шрифт сначала рядом со скриптом (для облака/телефона), затем в Windows
     local_font = os.path.join(os.path.dirname(__file__), "arial.ttf")
     win_font = r"C:\Windows\Fonts\arial.ttf"
     font_path = local_font if os.path.exists(local_font) else win_font
@@ -134,96 +132,149 @@ def generate_pdf(sections_data, total_people):
     return bytes(pdf.output())
 
 # ==========================================
-# 3. ИНТЕРФЕЙС ПРИЛОЖЕНИЯ (STREAMLIT)
+# 3. МОБИЛЬНЫЙ ИНТЕРФЕЙС С ВКЛАДКАМИ ВНИЗУ
 # ==========================================
 
-st.set_page_config(page_title="Пьянка — калькулятор закупок", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Пьянка", page_icon="🔥", layout="centered")
+
+# CSS: закрепляем панель вкладок в самом низу экрана телефона
+st.markdown(
+    """
+    <style>
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 5.5rem;
+    }
+    div[data-testid="stRadio"] > div[role="radiogroup"] {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 9999;
+        background-color: var(--background-color);
+        border-top: 1px solid rgba(128, 128, 128, 0.25);
+        display: flex;
+        justify-content: space-around;
+        padding: 10px 8px 14px 8px;
+        gap: 6px;
+    }
+    div[data-testid="stRadio"] > div[role="radiogroup"] > label {
+        flex: 1;
+        justify-content: center;
+        background-color: rgba(128, 128, 128, 0.1);
+        border-radius: 12px;
+        padding: 8px 4px;
+        margin: 0;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {
+        display: none;
+    }
+    div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"],
+    div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) {
+        background-color: #ff4b4b;
+        color: white !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Инициализация состояния, чтобы данные не сбрасывались при переключении вкладок
+if "men" not in st.session_state:
+    st.session_state["men"] = 3
+if "women" not in st.session_state:
+    st.session_state["women"] = 2
+if "children" not in st.session_state:
+    st.session_state["children"] = 0
+if "chosen_meats" not in st.session_state:
+    st.session_state["chosen_meats"] = [MEAT_OPTIONS[0]["name"]]
+if "whiskey" not in st.session_state:
+    st.session_state["whiskey"] = 0
+if "cola" not in st.session_state:
+    st.session_state["cola"] = 1
+if "beer" not in st.session_state:
+    st.session_state["beer"] = 0
 
 st.title("🔥 Пьянка")
-st.caption("Калькулятор мяса, гарниров, алкоголя и хозтоваров — собери аккуратный чек в PDF за минуту.")
 
-col_left, col_right = st.columns([1.3, 1], gap="large")
-with col_left:
-    # --- БЛОК 1: КОМПАНИЯ ---
+# Нижняя панель навигации
+active_tab = st.radio(
+    "Навигация",
+    options=["🧮 Калькулятор", "🧾 Чек", "🛒 В магазине"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
+# --- СОБИРАЕМ ДАННЫЕ ИЗ SESSION_STATE ДЛЯ ВСЕХ ВКЛАДОК ---
+men = st.session_state["men"]
+women = st.session_state["women"]
+children = st.session_state["children"]
+total_people = men + women + children
+
+total_meat_kg = round(
+    men * NORMS["meat_man"]
+    + women * NORMS["meat_woman"]
+    + children * NORMS["meat_child"],
+    1,
+)
+lavash_packs = calculate_lavash(total_people) if total_people > 0 else 0
+tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 else 0
+
+# ==========================================
+# ВКЛАДКА 1: КАЛЬКУЛЯТОР
+# ==========================================
+if active_tab == "🧮 Калькулятор":
     with st.container(border=True):
-        st.subheader("1. Сколько человек идёт?")
+        st.subheader("1. Компания")
         c1, c2, c3 = st.columns(3)
-        men = c1.number_input("Мужчин", min_value=0, value=3, step=1)
-        women = c2.number_input("Женщин", min_value=0, value=2, step=1)
-        children = c3.number_input("Детей", min_value=0, value=0, step=1)
+        c1.number_input("Мужчин", min_value=0, step=1, key="men")
+        c2.number_input("Женщин", min_value=0, step=1, key="women")
+        c3.number_input("Детей", min_value=0, step=1, key="children")
 
-    total_people = men + women + children
-    total_meat_kg = round(
-        men * NORMS["meat_man"]
-        + women * NORMS["meat_woman"]
-        + children * NORMS["meat_child"],
-        1,
-    )
-    lavash_packs = calculate_lavash(total_people) if total_people > 0 else 0
-    tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 else 0
-
-    # --- БЛОК 2: МЯСО ---
     with st.container(border=True):
-        st.subheader(f"2. Мясо и гриль (норма: {total_meat_kg} кг)")
+        st.subheader(f"2. Мясо и гриль ({total_meat_kg} кг)")
         meat_names = [m["name"] for m in MEAT_OPTIONS]
-        chosen_meat_names = st.multiselect(
+        st.multiselect(
             "Что будем жарить?",
             options=meat_names,
-            default=[meat_names[0]],
+            key="chosen_meats",
         )
 
-        meat_votes = {}
-        if len(chosen_meat_names) > 1:
-            st.caption("Укажите, сколько человек едят каждый вид (для пропорции):")
-            for m_name in chosen_meat_names:
-                meat_votes[m_name] = st.slider(
+        chosen_meats = st.session_state["chosen_meats"]
+        if len(chosen_meats) > 1:
+            st.caption("Сколько человек едят каждый вид:")
+            for m_name in chosen_meats:
+                vote_key = f"vote_{m_name}"
+                if vote_key not in st.session_state:
+                    st.session_state[vote_key] = max(1, total_people // 2)
+                st.slider(
                     f"Едят «{m_name}»",
                     min_value=1,
                     max_value=max(1, total_people),
-                    value=max(1, total_people // 2),
-                    key=f"vote_{m_name}",
+                    key=vote_key,
                 )
-        elif len(chosen_meat_names) == 1:
-            meat_votes[chosen_meat_names[0]] = max(1, total_people)
 
-    # --- БЛОК 3: АЛКОГОЛЬ И КОЛА ---
     with st.container(border=True):
         st.subheader("3. Алкоголь и кола")
         a1, a2, a3 = st.columns(3)
-        whiskey_bottles = a1.number_input("Виски (бут.)", min_value=0, value=0, step=1)
-        if whiskey_bottles > 0:
-            auto_cola = math.ceil((whiskey_bottles / 3) * 4)
-            cola_bottles = a2.number_input(
-                "Кола 2 л (авторасчёт 3:4)",
-                min_value=0,
-                value=auto_cola,
-                step=1,
-            )
+        a1.number_input("Виски (бут.)", min_value=0, step=1, key="whiskey")
+        if st.session_state["whiskey"] > 0:
+            st.session_state["cola"] = math.ceil((st.session_state["whiskey"] / 3) * 4)
+            a2.number_input("Кола 2 л (3:4)", min_value=0, step=1, key="cola")
         else:
-            cola_bottles = a2.number_input("Кола 2 л (бут.)", min_value=0, value=1, step=1)
-        beer_bottles = a3.number_input("Пиво 0,5 л (бут.)", min_value=0, value=0, step=1)
+            a2.number_input("Кола 2 л (бут.)", min_value=0, step=1, key="cola")
+        a3.number_input("Пиво 0,5 л", min_value=0, step=1, key="beer")
 
-    # --- БЛОК 4: ОСТАЛЬНЫЕ КАТЕГОРИИ ---
     st.subheader("4. Гарниры, закуски и хозтовары")
-    selected_by_category = {}
-
     for cat_name, items in CATEGORIES.items():
-        is_expanded = cat_name in ("Гарниры и хлеб", "Овощи и соленья")
-        with st.expander(cat_name, expanded=is_expanded):
-            cat_results = []
-
+        with st.expander(cat_name, expanded=(cat_name == "Гарниры и хлеб")):
             if cat_name == "Гарниры и хлеб" and total_people > 0:
-                st.info(f"Лаваш (авторасчёт на {total_people} чел.): **{lavash_packs} уп.**")
-                cat_results.append(f"Лаваш (хлебная закуска) — {lavash_packs} уп.")
-
+                st.info(f"Лаваш (авторасчёт): **{lavash_packs} уп.**")
             if cat_name == "Хозтовары и мангал" and total_people > 0:
                 st.info(
                     f"Одноразовая посуда: **{tableware_sets} компл.** "
-                    f"({total_people} чел. + {NORMS['extra_tableware']} под мясо и картошку)"
-                )
-                cat_results.append(
-                    f"Одноразовая посуда (тарелки, вилки, стаканы) — {tableware_sets} компл. "
-                    f"({total_people} чел. + {NORMS['extra_tableware']} под мясо/картошку)"
+                    f"({total_people} чел. + {NORMS['extra_tableware']} под еду)"
                 )
 
             for item in items:
@@ -231,82 +282,117 @@ with col_left:
                 is_int = float(step).is_integer()
 
                 if "flavors" in item:
+                    fl_key = f"fl_{cat_name}_{item['name']}"
                     chosen_flavors = st.multiselect(
-                        f"{item['name']} ({item['unit']}) — выберите вкусы:",
+                        f"{item['name']} ({item['unit']}) — вкусы:",
                         options=item["flavors"],
-                        key=f"fl_{cat_name}_{item['name']}",
+                        key=fl_key,
                     )
                     for fl in chosen_flavors:
-                        qty = st.number_input(
+                        q_key = f"qty_{cat_name}_{item['name']}_{fl}"
+                        if q_key not in st.session_state:
+                            st.session_state[q_key] = 1 if is_int else 1.0
+                        st.number_input(
                             f"↳ {item['name']} [{fl}] ({item['unit']})",
                             min_value=0 if is_int else 0.0,
-                            value=1 if is_int else 1.0,
                             step=int(step) if is_int else step,
-                            key=f"qty_{cat_name}_{item['name']}_{fl}",
+                            key=q_key,
                         )
+                else:
+                    q_key = f"qty_{cat_name}_{item['name']}"
+                    if q_key not in st.session_state:
+                        st.session_state[q_key] = 0 if is_int else 0.0
+                    c_name, c_qty = st.columns([2, 1])
+                    c_name.markdown(f"**{item['name']}** ({item['unit']})")
+                    c_qty.number_input(
+                        "Кол-во",
+                        min_value=0 if is_int else 0.0,
+                        step=int(step) if is_int else step,
+                        label_visibility="collapsed",
+                        key=q_key,
+                    )
+
+# ==========================================
+# СБОРКА ИТОГОВОГО СПИСКА ДЛЯ ВКЛАДОК 2 И 3
+# ==========================================
+else:
+    if total_people == 0:
+        st.warning("Перейдите во вкладку «🧮 Калькулятор» и добавьте хотя бы одного человека.")
+    else:
+        sections_for_pdf = []
+        preview_lines = [f"ПЬЯНКА — СПИСОК ПОКУПОК ({total_people} чел.)\n"]
+
+        # 1. Мясо
+        chosen_meats = st.session_state.get("chosen_meats", [])
+        meat_votes = {}
+        for m_name in chosen_meats:
+            meat_votes[m_name] = st.session_state.get(f"vote_{m_name}", max(1, total_people))
+        total_votes = sum(meat_votes.values()) if meat_votes else 1
+
+        meat_items = []
+        for m in MEAT_OPTIONS:
+            if m["name"] in chosen_meats:
+                share = meat_votes[m["name"]] / total_votes
+                weight = total_meat_kg * share
+                if m["pack_weight"] is None:
+                    meat_items.append(f"{m['name']} — {round(weight, 1)} {m['unit']}")
+                else:
+                    packs = max(1, math.ceil(weight / m["pack_weight"]))
+                    meat_items.append(f"{m['name']} — {packs} {m['unit']} (~{round(weight, 1)} кг)")
+        if meat_items:
+            sections_for_pdf.append(("МЯСО И ГРИЛЬ", meat_items))
+            preview_lines.append("МЯСО И ГРИЛЬ:")
+            preview_lines.extend([f"• {x}" for x in meat_items])
+
+        # 2. Алкоголь и кола
+        drinks_items = []
+        w_qty = st.session_state.get("whiskey", 0)
+        c_qty = st.session_state.get("cola", 0)
+        b_qty = st.session_state.get("beer", 0)
+        if w_qty > 0:
+            drinks_items.append(f"Виски — {w_qty} бут.")
+        if c_qty > 0:
+            drinks_items.append(f"Кола (2 л) — {c_qty} бут.")
+        if b_qty > 0:
+            drinks_items.append(f"Пиво (0,5 л) — {b_qty} бут.")
+        if drinks_items:
+            sections_for_pdf.append(("АЛКОГОЛЬ И КОЛА", drinks_items))
+            preview_lines.append("\nАЛКОГОЛЬ И КОЛА:")
+            preview_lines.extend([f"• {x}" for x in drinks_items])
+
+        # 3. Остальные категории
+        for cat_name, items in CATEGORIES.items():
+            cat_results = []
+            if cat_name == "Гарниры и хлеб":
+                cat_results.append(f"Лаваш (хлебная закуска) — {lavash_packs} уп.")
+            if cat_name == "Хозтовары и мангал":
+                cat_results.append(
+                    f"Одноразовая посуда — {tableware_sets} компл. "
+                    f"({total_people} чел. + {NORMS['extra_tableware']} под мясо/картошку)"
+                )
+
+            for item in items:
+                if "flavors" in item:
+                    chosen_flavors = st.session_state.get(f"fl_{cat_name}_{item['name']}", [])
+                    for fl in chosen_flavors:
+                        qty = st.session_state.get(f"qty_{cat_name}_{item['name']}_{fl}", 0)
                         if qty > 0:
                             cat_results.append(f"{item['name']} [{fl}] — {format_qty(qty)} {item['unit']}")
                 else:
-                    c_name, c_qty = st.columns([2, 1])
-                    c_name.markdown(f"**{item['name']}** ({item['unit']})")
-                    qty = c_qty.number_input(
-                        "Кол-во",
-                        min_value=0 if is_int else 0.0,
-                        value=0 if is_int else 0.0,
-                        step=int(step) if is_int else step,
-                        label_visibility="collapsed",
-                        key=f"qty_{cat_name}_{item['name']}",
-                    )
+                    qty = st.session_state.get(f"qty_{cat_name}_{item['name']}", 0)
                     if qty > 0:
                         cat_results.append(f"{item['name']} — {format_qty(qty)} {item['unit']}")
 
             if cat_results:
-                selected_by_category[cat_name] = cat_results
-
-# --- ПРАВАЯ КОЛОНКА: ГОТОВЫЙ ЧЕК И PDF ---
-with col_right:
-    with st.container(border=True):
-        st.subheader("Итоговый чек: Пьянка")
-
-        if total_people == 0:
-            st.warning("Добавьте хотя бы одного человека, чтобы рассчитать список.")
-        else:
-            sections_for_pdf = []
-            preview_lines = [f"ПЬЯНКА — СПИСОК ПОКУПОК ({total_people} чел.)\n"]
-
-            meat_items = []
-            total_votes = sum(meat_votes.values()) if meat_votes else 1
-            for m in MEAT_OPTIONS:
-                if m["name"] in chosen_meat_names:
-                    share = meat_votes[m["name"]] / total_votes
-                    weight = total_meat_kg * share
-                    if m["pack_weight"] is None:
-                        meat_items.append(f"{m['name']} — {round(weight, 1)} {m['unit']}")
-                    else:
-                        packs = max(1, math.ceil(weight / m["pack_weight"]))
-                        meat_items.append(f"{m['name']} — {packs} {m['unit']} (~{round(weight, 1)} кг)")
-            if meat_items:
-                sections_for_pdf.append(("МЯСО И ГРИЛЬ", meat_items))
-                preview_lines.append("МЯСО И ГРИЛЬ:")
-                preview_lines.extend([f"• {x}" for x in meat_items])
-
-            drinks_items = []
-            if whiskey_bottles > 0:
-                drinks_items.append(f"Виски — {whiskey_bottles} бут.")
-            if cola_bottles > 0:
-                drinks_items.append(f"Кола (2 л) — {cola_bottles} бут.")
-            if beer_bottles > 0:
-                drinks_items.append(f"Пиво (0,5 л) — {beer_bottles} бут.")
-            if drinks_items:
-                sections_for_pdf.append(("АЛКОГОЛЬ И КОЛА", drinks_items))
-                preview_lines.append("\nАЛКОГОЛЬ И КОЛА:")
-                preview_lines.extend([f"• {x}" for x in drinks_items])
-
-            for cat_name, items in selected_by_category.items():
-                sections_for_pdf.append((cat_name.upper(), items))
+                sections_for_pdf.append((cat_name.upper(), cat_results))
                 preview_lines.append(f"\n{cat_name.upper()}:")
-                preview_lines.extend([f"• {x}" for x in items])
+                preview_lines.extend([f"• {x}" for x in cat_results])
 
+        # ==========================================
+        # ВКЛАДКА 2: ЧЕК (ТЕКСТ + PDF)
+        # ==========================================
+        if active_tab == "🧾 Чек":
+            st.subheader(f"Итоговый чек ({total_people} чел.)")
             st.code("\n".join(preview_lines), language=None)
 
             pdf_bytes = generate_pdf(sections_for_pdf, total_people)
@@ -318,3 +404,12 @@ with col_right:
                 use_container_width=True,
             )
 
+        # ==========================================
+        # ВКЛАДКА 3: В МАГАЗИНЕ (ГАЛОЧКИ ПОКУПОК)
+        # ==========================================
+        elif active_tab == "🛒 В магазине":
+            st.subheader("Отмечайте купленное")
+            for section_title, items in sections_for_pdf:
+                st.markdown(f"**{section_title}**")
+                for idx, item in enumerate(items):
+                    st.checkbox(item, key=f"shop_chk_{section_title}_{idx}")
