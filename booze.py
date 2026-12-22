@@ -223,10 +223,11 @@ st.markdown(
 
 active_tab = st.radio(
     "Навигация",
-    options=["🧮 Калькулятор", "🧾 Чек", "🛒 Покупки"],
+    options=["📋 Список", "🧾 Чек", "🛒 Покупки"],
     horizontal=True,
     label_visibility="collapsed",
 )
+
 total_people = st.session_state["total_people"]
 total_meat_kg = round(total_people * NORMS["meat_per_person"], 1)
 tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 else 0
@@ -254,9 +255,9 @@ if w_current != st.session_state["last_whiskey"]:
         st.session_state[cola_key] = 0
 
 # ==========================================
-# ВКЛАДКА 1: КАЛЬКУЛЯТОР
+# ВКЛАДКА 1: СПИСОК
 # ==========================================
-if active_tab == "🧮 Калькулятор":
+if active_tab == "📋 Список":
     with st.container(border=True):
         st.subheader("Сколько человек будет?")
         st.number_input(
@@ -267,11 +268,11 @@ if active_tab == "🧮 Калькулятор":
             label_visibility="collapsed",
         )
         if total_people > 0:
-            st.caption(
-                f"📊 Сводка на **{total_people} чел.**: "
-                f"мяса — **{total_meat_kg} кг**, "
-                f"одноразовой посуды — **{tableware_sets} компл.**"
+            st.markdown(
+                f"Всего мяса: **{total_meat_kg} кг**  \n"
+                f"Всего посуды: **{tableware_sets} компл.**"
             )
+
 
     st.subheader("Список")
 
@@ -369,7 +370,7 @@ if active_tab == "🧮 Калькулятор":
 # ==========================================
 else:
     if total_people == 0:
-        st.warning("Перейдите во вкладку «🧮 Калькулятор» и укажите количество человек.")
+        st.warning("Перейдите во вкладку «📋 Список» и укажите количество человек.")
     else:
         sections_for_pdf = []
         preview_lines = [f"ПЬЯНКА — СПИСОК ПОКУПОК ({total_people} чел.)\n"]
