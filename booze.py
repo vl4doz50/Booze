@@ -8,10 +8,8 @@ from fpdf import FPDF
 # ==========================================
 
 NORMS = {
-    "meat_man": 0.50,
-    "meat_woman": 0.40,
-    "meat_child": 0.15,
-    "extra_tableware": 3,
+    "meat_per_person": 0.5,  # Норма мяса на 1 человека (кг)
+    "extra_tableware": 3,     # Запасные комплекты посуды под мясо/картошку
 }
 
 MEAT_OPTIONS = [
@@ -24,6 +22,7 @@ MEAT_OPTIONS = [
 
 CATEGORIES = {
     "Гарниры и хлеб": [
+        {"name": "Лаваш (хлебная закуска)", "unit": "уп.", "step": 1.0},
         {"name": "Картофель (для запекания в углях / на решётке)", "unit": "кг", "step": 0.5},
         {"name": "Хлеб чёрный / батон", "unit": "шт.", "step": 1.0},
     ],
@@ -82,13 +81,6 @@ CATEGORIES = {
 # 2. ФУНКЦИИ РАСЧЁТА И ГЕНЕРАЦИИ PDF
 # ==========================================
 
-def calculate_lavash(total_people):
-    if total_people < 4:
-        return 1
-    elif 4 <= total_people <= 6:
-        return 2
-    return 3
-
 def format_qty(val):
     return int(val) if float(val).is_integer() else round(val, 2)
 
@@ -137,25 +129,19 @@ def generate_pdf(sections_data, total_people):
 
 st.set_page_config(page_title="Пьянка", page_icon="🔥", layout="centered")
 
-# CSS: закрепляем панель вкладок в самом низу экрана телефона
 st.markdown(
     """
     <style>
-    /* Отступ снизу у контента, чтобы высокая панель вкладок не перекрывала текст */
     .block-container {
         padding-top: 1.5rem;
         padding-bottom: 8.5rem !important;
     }
-
-    /* Пробуем скрыть системную панель и плавающую кнопку в правом нижнем углу */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     div[data-testid="stStatusWidget"],
     div[class*="viewerBadge"] {
         display: none !important;
     }
-
-    /* Закреплённая нижняя панель вкладок — высокая и с запасом под системный низ экрана */
     div[data-testid="stRadio"] > div[role="radiogroup"] {
         position: fixed;
         bottom: 0;
@@ -171,8 +157,6 @@ st.markdown(
         gap: 8px;
         box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
     }
-
-    /* Каждая вкладка — крупная кнопка */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label {
         flex: 1;
         min-height: 54px;
@@ -187,15 +171,11 @@ st.markdown(
         cursor: pointer;
         transition: all 0.15s ease;
     }
-
-    /* Полностью прячем круглую точку радиокнопки */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {
         display: none !important;
         width: 0 !important;
         height: 0 !important;
     }
-
-    /* Крупный текст и иконки внутри вкладок */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label p {
         font-size: 16px !important;
         font-weight: 700 !important;
@@ -203,8 +183,6 @@ st.markdown(
         margin: 0 !important;
         white-space: nowrap;
     }
-
-    /* Активная выбранная вкладка */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) {
         background-color: #ff4b4b !important;
         color: #ffffff !important;
@@ -217,13 +195,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Инициализация состояния, чтобы данные не сбрасывались при переключении вкладок
-if "men" not in st.session_state:
-    st.session_state["men"] = 3
-if "women" not in st.session_state:
-    st.session_state["women"] = 2
-if "children" not in st.session_state:
-    st.session_state["children"] = 0
+if "total_people" not in st.session_state:
+    st.session_state["total_people"] = 5
 if "chosen_meats" not in st.session_state:
     st.session_state["chosen_meats"] = [MEAT_OPTIONS[0]["name"]]
 if "whiskey" not in st.session_state:
@@ -235,26 +208,14 @@ if "beer" not in st.session_state:
 
 st.title("🔥 Пьянка")
 
-# Нижняя панель навигации
 active_tab = st.radio(
     "Навигация",
-    options=["🧮 Калькулятор", "🧾 Чек", "🛒 В магазине"],
+    options=["🧮 Калькулятор", "🧾 Чек", "🛒 Покупки"],
     horizontal=True,
     label_visibility="collapsed",
 )
-# --- СОБИРАЕМ ДАННЫЕ ИЗ SESSION_STATE ДЛЯ ВСЕХ ВКЛАДОК ---
-men = st.session_state["men"]
-women = st.session_state["women"]
-children = st.session_state["children"]
-total_people = men + women + children
-
-total_meat_kg = round(
-    men * NORMS["meat_man"]
-    + women * NORMS["meat_woman"]
-    + children * NORMS["meat_child"],
-    1,
-)
-lavash_packs = calculate_lavash(total_people) if total_people > 0 else 0
+total_people = st.session_state["total_people"]
+total_meat_kg = round(total_people * NORMS["meat_per_person"], 1)
 tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 else 0
 
 # ==========================================
@@ -262,11 +223,14 @@ tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 els
 # ==========================================
 if active_tab == "🧮 Калькулятор":
     with st.container(border=True):
-        st.subheader("1. Компания")
-        c1, c2, c3 = st.columns(3)
-        c1.number_input("Мужчин", min_value=0, step=1, key="men")
-        c2.number_input("Женщин", min_value=0, step=1, key="women")
-        c3.number_input("Детей", min_value=0, step=1, key="children")
+        st.subheader("1. Сколько человек будет?")
+        st.number_input(
+            "Количество гостей",
+            min_value=0,
+            step=1,
+            key="total_people",
+            label_visibility="collapsed",
+        )
 
     with st.container(border=True):
         st.subheader(f"2. Мясо и гриль ({total_meat_kg} кг)")
@@ -305,8 +269,6 @@ if active_tab == "🧮 Калькулятор":
     st.subheader("4. Гарниры, закуски и хозтовары")
     for cat_name, items in CATEGORIES.items():
         with st.expander(cat_name, expanded=(cat_name == "Гарниры и хлеб")):
-            if cat_name == "Гарниры и хлеб" and total_people > 0:
-                st.info(f"Лаваш (авторасчёт): **{lavash_packs} уп.**")
             if cat_name == "Хозтовары и мангал" and total_people > 0:
                 st.info(
                     f"Одноразовая посуда: **{tableware_sets} компл.** "
@@ -353,7 +315,7 @@ if active_tab == "🧮 Калькулятор":
 # ==========================================
 else:
     if total_people == 0:
-        st.warning("Перейдите во вкладку «🧮 Калькулятор» и добавьте хотя бы одного человека.")
+        st.warning("Перейдите во вкладку «🧮 Калькулятор» и укажите количество человек.")
     else:
         sections_for_pdf = []
         preview_lines = [f"ПЬЯНКА — СПИСОК ПОКУПОК ({total_people} чел.)\n"]
@@ -399,8 +361,6 @@ else:
         # 3. Остальные категории
         for cat_name, items in CATEGORIES.items():
             cat_results = []
-            if cat_name == "Гарниры и хлеб":
-                cat_results.append(f"Лаваш (хлебная закуска) — {lavash_packs} уп.")
             if cat_name == "Хозтовары и мангал":
                 cat_results.append(
                     f"Одноразовая посуда — {tableware_sets} компл. "
@@ -441,9 +401,9 @@ else:
             )
 
         # ==========================================
-        # ВКЛАДКА 3: В МАГАЗИНЕ (ГАЛОЧКИ ПОКУПОК)
+        # ВКЛАДКА 3: ПОКУПКИ (ГАЛОЧКИ В МАГАЗИНЕ)
         # ==========================================
-        elif active_tab == "🛒 В магазине":
+        elif active_tab == "🛒 Покупки":
             st.subheader("Отмечайте купленное")
             for section_title, items in sections_for_pdf:
                 st.markdown(f"**{section_title}**")
