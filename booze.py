@@ -141,40 +141,76 @@ st.set_page_config(page_title="Пьянка", page_icon="🔥", layout="centered
 st.markdown(
     """
     <style>
+    /* Отступ снизу у контента, чтобы высокая панель вкладок не перекрывала текст */
     .block-container {
         padding-top: 1.5rem;
-        padding-bottom: 5.5rem;
+        padding-bottom: 8.5rem !important;
     }
+
+    /* Пробуем скрыть системную панель и плавающую кнопку в правом нижнем углу */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    div[data-testid="stStatusWidget"],
+    div[class*="viewerBadge"] {
+        display: none !important;
+    }
+
+    /* Закреплённая нижняя панель вкладок — высокая и с запасом под системный низ экрана */
     div[data-testid="stRadio"] > div[role="radiogroup"] {
         position: fixed;
         bottom: 0;
         left: 0;
         right: 0;
-        z-index: 9999;
-        background-color: var(--background-color);
-        border-top: 1px solid rgba(128, 128, 128, 0.25);
+        z-index: 99999;
+        background-color: #16181d;
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
         display: flex;
-        justify-content: space-around;
-        padding: 10px 8px 14px 8px;
-        gap: 6px;
+        justify-content: space-between;
+        align-items: stretch;
+        padding: 12px 12px 56px 12px !important;
+        gap: 8px;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
     }
+
+    /* Каждая вкладка — крупная кнопка */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label {
         flex: 1;
-        justify-content: center;
-        background-color: rgba(128, 128, 128, 0.1);
-        border-radius: 12px;
-        padding: 8px 4px;
-        margin: 0;
-        font-weight: 600;
+        min-height: 54px;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+        background-color: rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 10px 4px !important;
+        margin: 0 !important;
         cursor: pointer;
+        transition: all 0.15s ease;
     }
+
+    /* Полностью прячем круглую точку радиокнопки */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {
-        display: none;
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
     }
-    div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"],
+
+    /* Крупный текст и иконки внутри вкладок */
+    div[data-testid="stRadio"] > div[role="radiogroup"] > label p {
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        line-height: 1.2 !important;
+        margin: 0 !important;
+        white-space: nowrap;
+    }
+
+    /* Активная выбранная вкладка */
     div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) {
-        background-color: #ff4b4b;
-        color: white !important;
+        background-color: #ff4b4b !important;
+        color: #ffffff !important;
+    }
+    div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) p {
+        color: #ffffff !important;
     }
     </style>
     """,
