@@ -137,7 +137,7 @@ st.markdown(
         padding-bottom: 8.5rem !important;
     }
     h3 {
-        font-size: 18px !important;
+        font-size: 20px !important;
     }
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
