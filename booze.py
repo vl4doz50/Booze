@@ -9,7 +9,7 @@ from fpdf import FPDF
 
 NORMS = {
     "meat_per_person": 0.5,  # Норма мяса на 1 человека (кг)
-    "extra_tableware": 3,     # Запасные комплекты посуды под мясо/картошку
+    "extra_tableware": 3,    # Запасные комплекты посуды под мясо/картошку
 }
 
 MEAT_OPTIONS = [
@@ -57,6 +57,9 @@ CATEGORIES = {
         {"name": "Арахис / фисташки", "unit": "пач.", "step": 1.0},
     ],
     "Б/А Напитки": [
+        {"name": "Кола (2 л)", "unit": "бут.", "step": 1.0},
+        {"name": "Фанта (2 л)", "unit": "бут.", "step": 1.0},
+        {"name": "Спрайт (2 л)", "unit": "бут.", "step": 1.0},
         {
             "name": "Сочок",
             "unit": "л",
@@ -201,8 +204,8 @@ if "chosen_meats" not in st.session_state:
     st.session_state["chosen_meats"] = [MEAT_OPTIONS[0]["name"]]
 if "whiskey" not in st.session_state:
     st.session_state["whiskey"] = 0
-if "cola" not in st.session_state:
-    st.session_state["cola"] = 1
+if "last_whiskey" not in st.session_state:
+    st.session_state["last_whiskey"] = 0
 if "beer" not in st.session_state:
     st.session_state["beer"] = 0
 
@@ -220,6 +223,18 @@ active_tab = st.radio(
 total_people = st.session_state["total_people"]
 total_meat_kg = round(total_people * NORMS["meat_per_person"], 1)
 tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 else 0
+
+# Автопересчёт колы в «Б/А Напитки» при изменении количества виски (пропорция 3:4)
+cola_key = "qty_Б/А Напитки_Кола (2 л)"
+if cola_key not in st.session_state:
+    st.session_state[cola_key] = 0
+
+if st.session_state["whiskey"] != st.session_state["last_whiskey"]:
+    st.session_state["last_whiskey"] = st.session_state["whiskey"]
+    if st.session_state["whiskey"] > 0:
+        st.session_state[cola_key] = math.ceil((st.session_state["whiskey"] / 3) * 4)
+    else:
+        st.session_state[cola_key] = 0
 
 # ==========================================
 # ВКЛАДКА 1: КАЛЬКУЛЯТОР
@@ -259,24 +274,23 @@ if active_tab == "🧮 Калькулятор":
                 )
 
     with st.container(border=True):
-        st.subheader("3. Алкоголь и кола")
-        a1, a2, a3 = st.columns(3)
+        st.subheader("3. Алкоголь")
+        a1, a2 = st.columns(2)
         a1.number_input("Виски (бут.)", min_value=0, step=1, key="whiskey")
-        if st.session_state["whiskey"] > 0:
-            st.session_state["cola"] = math.ceil((st.session_state["whiskey"] / 3) * 4)
-            a2.number_input("Кола 2 л (3:4)", min_value=0, step=1, key="cola")
-        else:
-            a2.number_input("Кола 2 л (бут.)", min_value=0, step=1, key="cola")
-        a3.number_input("Пиво 0,5 л", min_value=0, step=1, key="beer")
+        a2.number_input("Пиво 0,5 л (бут.)", min_value=0, step=1, key="beer")
 
-    st.subheader("4. Гарниры, закуски и хозтовары")
+    st.subheader("4. Гарнир, напитки и дополнения")
     for cat_name, items in CATEGORIES.items():
-        with st.expander(cat_name, expanded=(cat_name == "Гарниры и хлеб")):
-            if cat_name == "Хозтовары и мангал" and total_people > 0:
+        is_expanded = cat_name in ("Гарнир", "Б/А Напитки")
+        with st.expander(cat_name, expanded=is_expanded):
+            if cat_name == "Дополнения" and total_people > 0:
                 st.info(
                     f"Одноразовая посуда: **{tableware_sets} компл.** "
                     f"({total_people} чел. + {NORMS['extra_tableware']} под еду)"
                 )
+
+            if cat_name == "Б/А Напитки" and st.session_state["whiskey"] > 0:
+                st.caption("💡 Кола рассчитана автоматически под виски (3:4), но можно поменять вручную.")
 
             for item in items:
                 step = item.get("step", 1.0)
@@ -345,26 +359,23 @@ else:
             preview_lines.append("МЯСО И ГРИЛЬ:")
             preview_lines.extend([f"• {x}" for x in meat_items])
 
-        # 2. Алкоголь и кола
-        drinks_items = []
+        # 2. Алкоголь
+        alc_items = []
         w_qty = st.session_state.get("whiskey", 0)
-        c_qty = st.session_state.get("cola", 0)
         b_qty = st.session_state.get("beer", 0)
         if w_qty > 0:
-            drinks_items.append(f"Виски — {w_qty} бут.")
-        if c_qty > 0:
-            drinks_items.append(f"Кола (2 л) — {c_qty} бут.")
+            alc_items.append(f"Виски — {w_qty} бут.")
         if b_qty > 0:
-            drinks_items.append(f"Пиво (0,5 л) — {b_qty} бут.")
-        if drinks_items:
-            sections_for_pdf.append(("АЛКОГОЛЬ И КОЛА", drinks_items))
-            preview_lines.append("\nАЛКОГОЛЬ И КОЛА:")
-            preview_lines.extend([f"• {x}" for x in drinks_items])
+            alc_items.append(f"Пиво (0,5 л) — {b_qty} бут.")
+        if alc_items:
+            sections_for_pdf.append(("АЛКОГОЛЬ", alc_items))
+            preview_lines.append("\nАЛКОГОЛЬ:")
+            preview_lines.extend([f"• {x}" for x in alc_items])
 
-        # 3. Остальные категории
+        # 3. Остальные категории (включая Б/А Напитки с Колой, Фантой и Спрайтом)
         for cat_name, items in CATEGORIES.items():
             cat_results = []
-            if cat_name == "Хозтовары и мангал":
+            if cat_name == "Дополнения":
                 cat_results.append(
                     f"Одноразовая посуда — {tableware_sets} компл. "
                     f"({total_people} чел. + {NORMS['extra_tableware']} под мясо/картошку)"
