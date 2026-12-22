@@ -232,17 +232,24 @@ total_meat_kg = round(total_people * NORMS["meat_per_person"], 1)
 tableware_sets = total_people + NORMS["extra_tableware"] if total_people > 0 else 0
 
 # Автопересчёт колы в «Б/А Напитки» при изменении количества виски (пропорция 3:4)
+ba_sel_key = "sel_Б/А Напитки"
 whiskey_key = "qty_Алкоголь_Виски"
 cola_key = "qty_Б/А Напитки_Кола (2 л)"
+
+if ba_sel_key not in st.session_state:
+    st.session_state[ba_sel_key] = []
 if whiskey_key not in st.session_state:
     st.session_state[whiskey_key] = 0
 if cola_key not in st.session_state:
     st.session_state[cola_key] = 0
 
-if st.session_state[whiskey_key] != st.session_state["last_whiskey"]:
-    st.session_state["last_whiskey"] = st.session_state[whiskey_key]
-    if st.session_state[whiskey_key] > 0:
-        st.session_state[cola_key] = math.ceil((st.session_state[whiskey_key] / 3) * 4)
+w_current = st.session_state[whiskey_key] if "Виски" in st.session_state.get("sel_Алкоголь", []) else 0
+if w_current != st.session_state["last_whiskey"]:
+    st.session_state["last_whiskey"] = w_current
+    if w_current > 0:
+        if "Кола (2 л)" not in st.session_state[ba_sel_key]:
+            st.session_state[ba_sel_key] = st.session_state[ba_sel_key] + ["Кола (2 л)"]
+        st.session_state[cola_key] = math.ceil((w_current / 3) * 4)
     else:
         st.session_state[cola_key] = 0
 
@@ -259,14 +266,23 @@ if active_tab == "🧮 Калькулятор":
             key="total_people",
             label_visibility="collapsed",
         )
+        if total_people > 0:
+            st.caption(
+                f"📊 Сводка на **{total_people} чел.**: "
+                f"мяса — **{total_meat_kg} кг**, "
+                f"одноразовой посуды — **{tableware_sets} компл.**"
+            )
 
-    with st.container(border=True):
-        st.subheader(f"Мясо и гриль ({total_meat_kg} кг)")
+    st.subheader("Список")
+
+    # 1. Мясо и гриль внутри общего списка
+    with st.expander("Мясо и гриль", expanded=True):
         meat_names = [m["name"] for m in MEAT_OPTIONS]
         st.multiselect(
             "Что будем жарить?",
             options=meat_names,
             key="chosen_meats",
+            placeholder="Выберите мясо или колбаски...",
         )
 
         chosen_meats = st.session_state["chosen_meats"]
@@ -283,46 +299,63 @@ if active_tab == "🧮 Калькулятор":
                     key=vote_key,
                 )
 
-    # Общий раздел «Список» (включая Алкоголь и все остальные категории)
-    st.subheader("Список")
+    # 2. Остальные категории с выпадающим выбором позиций
     for cat_name, items in CATEGORIES.items():
-        with st.expander(cat_name, expanded=(cat_name == "Алкоголь")):
+        with st.expander(cat_name, expanded=False):
             if cat_name == "Дополнения" and total_people > 0:
                 st.info(
                     f"Одноразовая посуда: **{tableware_sets} компл.** "
                     f"({total_people} чел. + {NORMS['extra_tableware']} под еду)"
                 )
 
-            if cat_name == "Б/А Напитки" and st.session_state[whiskey_key] > 0:
-                st.caption("💡 Кола рассчитана автоматически под виски (3:4), но можно поменять вручную.")
+            item_map = {item["name"]: item for item in items}
+            sel_key = f"sel_{cat_name}"
+            if sel_key not in st.session_state:
+                st.session_state[sel_key] = []
 
-            for item in items:
+            chosen_names = st.multiselect(
+                f"Выберите позиции ({cat_name.lower()}):",
+                options=list(item_map.keys()),
+                key=sel_key,
+                placeholder="Нажмите, чтобы выбрать...",
+                label_visibility="collapsed",
+            )
+
+            if cat_name == "Б/А Напитки" and w_current > 0:
+                st.caption("💡 Кола добавлена и рассчитана под виски (3:4).")
+
+            for name in chosen_names:
+                item = item_map[name]
                 step = item.get("step", 1.0)
                 is_int = float(step).is_integer()
 
                 if "flavors" in item:
-                    fl_key = f"fl_{cat_name}_{item['name']}"
+                    fl_key = f"fl_{cat_name}_{name}"
                     chosen_flavors = st.multiselect(
-                        f"{item['name']} ({item['unit']}) — вкусы:",
+                        f"{name} ({item['unit']}) — выберите вкусы:",
                         options=item["flavors"],
                         key=fl_key,
+                        placeholder="Выберите вкусы...",
                     )
                     for fl in chosen_flavors:
-                        q_key = f"qty_{cat_name}_{item['name']}_{fl}"
+                        q_key = f"qty_{cat_name}_{name}_{fl}"
                         if q_key not in st.session_state:
                             st.session_state[q_key] = 1 if is_int else 1.0
-                        st.number_input(
-                            f"↳ {item['name']} [{fl}] ({item['unit']})",
+                        c_name, c_qty = st.columns([2, 1])
+                        c_name.markdown(f"↳ **{name}** [{fl}] ({item['unit']})")
+                        c_qty.number_input(
+                            "Кол-во",
                             min_value=0 if is_int else 0.0,
                             step=int(step) if is_int else step,
+                            label_visibility="collapsed",
                             key=q_key,
                         )
                 else:
-                    q_key = f"qty_{cat_name}_{item['name']}"
-                    if q_key not in st.session_state:
-                        st.session_state[q_key] = 0 if is_int else 0.0
+                    q_key = f"qty_{cat_name}_{name}"
+                    if q_key not in st.session_state or st.session_state[q_key] == 0:
+                        st.session_state[q_key] = 1 if is_int else 1.0
                     c_name, c_qty = st.columns([2, 1])
-                    c_name.markdown(f"**{item['name']}** ({item['unit']})")
+                    c_name.markdown(f"**{name}** ({item['unit']})")
                     c_qty.number_input(
                         "Кол-во",
                         min_value=0 if is_int else 0.0,
@@ -363,7 +396,7 @@ else:
             preview_lines.append("МЯСО И ГРИЛЬ:")
             preview_lines.extend([f"• {x}" for x in meat_items])
 
-        # 2. Все категории из общего списка (включая Алкоголь)
+        # 2. Все выбранные позиции из категорий
         for cat_name, items in CATEGORIES.items():
             cat_results = []
             if cat_name == "Дополнения":
@@ -372,17 +405,21 @@ else:
                     f"({total_people} чел. + {NORMS['extra_tableware']} под мясо/картошку)"
                 )
 
-            for item in items:
+            chosen_names = st.session_state.get(f"sel_{cat_name}", [])
+            item_map = {item["name"]: item for item in items}
+
+            for name in chosen_names:
+                item = item_map[name]
                 if "flavors" in item:
-                    chosen_flavors = st.session_state.get(f"fl_{cat_name}_{item['name']}", [])
+                    chosen_flavors = st.session_state.get(f"fl_{cat_name}_{name}", [])
                     for fl in chosen_flavors:
-                        qty = st.session_state.get(f"qty_{cat_name}_{item['name']}_{fl}", 0)
+                        qty = st.session_state.get(f"qty_{cat_name}_{name}_{fl}", 0)
                         if qty > 0:
-                            cat_results.append(f"{item['name']} [{fl}] — {format_qty(qty)} {item['unit']}")
+                            cat_results.append(f"{name} [{fl}] — {format_qty(qty)} {item['unit']}")
                 else:
-                    qty = st.session_state.get(f"qty_{cat_name}_{item['name']}", 0)
+                    qty = st.session_state.get(f"qty_{cat_name}_{name}", 0)
                     if qty > 0:
-                        cat_results.append(f"{item['name']} — {format_qty(qty)} {item['unit']}")
+                        cat_results.append(f"{name} — {format_qty(qty)} {item['unit']}")
 
             if cat_results:
                 sections_for_pdf.append((cat_name.upper(), cat_results))
