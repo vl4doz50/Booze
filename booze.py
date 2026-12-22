@@ -136,6 +136,9 @@ st.markdown(
         padding-top: 1.5rem;
         padding-bottom: 8.5rem !important;
     }
+    h3 {
+        font-size: 18px !important;
+    }
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     div[data-testid="stStatusWidget"],
