@@ -206,7 +206,10 @@ if "cola" not in st.session_state:
 if "beer" not in st.session_state:
     st.session_state["beer"] = 0
 
-st.title("🔥 Пьянка")
+st.markdown(
+    "<h1 style='text-align: center; margin-bottom: 0.5rem;'>🔥 Пьянка 🔥</h1>",
+    unsafe_allow_html=True,
+)
 
 active_tab = st.radio(
     "Навигация",
