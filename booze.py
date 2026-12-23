@@ -210,9 +210,9 @@ st.markdown(
 )
 
 if "total_people" not in st.session_state:
-    st.session_state["total_people"] = 5
+    st.session_state["total_people"] = 0
 if "chosen_meats" not in st.session_state:
-    st.session_state["chosen_meats"] = [MEAT_OPTIONS[0]["name"]]
+    st.session_state["chosen_meats"] = []
 if "last_whiskey" not in st.session_state:
     st.session_state["last_whiskey"] = 0
 
@@ -277,7 +277,7 @@ if active_tab == "📋 Список":
     st.subheader("Список")
 
     # 1. Мясо и гриль внутри общего списка
-    with st.expander("Мясо и гриль", expanded=True):
+    with st.expander("Мясо и гриль", expanded=False):
         meat_names = [m["name"] for m in MEAT_OPTIONS]
         st.multiselect(
             "Что будем жарить?",
